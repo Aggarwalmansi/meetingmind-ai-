@@ -1,6 +1,9 @@
-import chromadb
 import logging
 import os
+
+# Past-meeting memory needs chromadb and onnxruntime, which do not fit a 512 MB
+# free instance. It is opt-in: set MEETINGMIND_RAG=1 where there is room.
+RAG_ENABLED = os.getenv('MEETINGMIND_RAG', '0') == '1'
 
 CHROMA_PATH = os.path.join(os.path.dirname(__file__), '..', 'chroma_store')
 
@@ -17,6 +20,8 @@ def _get_collection():
     global _client, _collection
     if _collection is not None:
         return _collection
+
+    import chromadb  # heavy: loaded only when memory is switched on
 
     _client = chromadb.PersistentClient(path=CHROMA_PATH)
     try:
@@ -39,7 +44,7 @@ def index_meeting(meeting_id: int, summary: str, metadata: dict = None):
     Converts the meeting summary to a vector and stores it.
     Call this every time you save a new meeting.
     """
-    if not summary or not summary.strip():
+    if not RAG_ENABLED or not summary or not summary.strip():
         return
     collection = _get_collection()
     collection.upsert(
@@ -53,6 +58,8 @@ def retrieve_context(query_text: str, n_results: int = 3) -> str:
     Searches ChromaDB for the top n_results most similar past meetings.
     Returns a formatted string ready to inject into a prompt.
     """
+    if not RAG_ENABLED:
+        return ''
     collection = _get_collection()
     if collection.count() == 0:
         return ''

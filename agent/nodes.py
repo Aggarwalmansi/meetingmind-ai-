@@ -13,8 +13,9 @@ from utils import normalize_action_items, normalize_sentiment
 load_dotenv()
 logger = logging.getLogger(__name__)
 
-# Groq is our AI engine — fast and free on the developer tier
-llm = ChatGroq(model='llama-3.1-8b-instant', temperature=0.3)
+# Groq retired llama-3.1-8b-instant on 16 Aug 2026; gpt-oss-20b is its replacement.
+# Low reasoning effort keeps answers fast and leaves the budget for the JSON we parse.
+llm = ChatGroq(model=os.getenv('GROQ_MODEL', 'openai/gpt-oss-20b'), temperature=0.3, reasoning_effort='low', max_tokens=2000)
 # Set AssemblyAI key
 aai.settings.api_key = os.getenv('ASSEMBLYAI_API_KEY')
 
