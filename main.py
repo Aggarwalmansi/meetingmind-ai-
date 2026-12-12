@@ -1,4 +1,8 @@
+import hashlib
+import hmac
 import logging
+import os
+import secrets
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +15,26 @@ from utils import normalize_meeting_payload
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+# History and Notion belong to whoever runs the app. A public demo must not show
+# one visitor's meetings to another or write into the owner's workspace, so both
+# stay off unless MEETINGMIND_PRIVATE=1.
+def is_private() -> bool:
+    return os.getenv('MEETINGMIND_PRIVATE', '0') == '1'
+
+
+# Lets the person who ran an analysis fetch its PDF, and nobody who guesses ids.
+REPORT_SECRET = secrets.token_bytes(32)
+
+
+def report_key(meeting_id: int) -> str:
+    return hmac.new(REPORT_SECRET, str(meeting_id).encode(), hashlib.sha256).hexdigest()
+
+
+def require_private():
+    if not is_private():
+        raise HTTPException(status_code=404, detail='Meeting history is turned off on this server')
+
 
 # Call init_db() when the app starts
 init_db()
@@ -33,7 +57,8 @@ def home():
     return {'message': 'MeetingMind AI backend is running!'}
 
 @app.post('/analyze')
-def analyze_meeting(req: MeetingRequest,push_notion: bool = True):
+def analyze_meeting(req: MeetingRequest, push_notion: bool = False):
+    push_notion = push_notion and is_private()
     try:
         logger.info('Analyze request received (push_notion=%s, audio_url=%s)', push_notion, req.audio_url)
         initial_state = {'audio_url': req.audio_url,'push_notion': push_notion,}
@@ -55,6 +80,7 @@ def analyze_meeting(req: MeetingRequest,push_notion: bool = True):
             logger.exception('RAG indexing failed for meeting_id=%s; continuing without blocking analyze response', row_id)
         return {
             'meeting_id':   row_id,
+            'report_key': report_key(row_id),
             'transcript': result.get('transcript'),
             'summary': result.get('summary'),
             'action_items': result.get('action_items'),
@@ -66,18 +92,22 @@ def analyze_meeting(req: MeetingRequest,push_notion: bool = True):
 
 @app.get('/history')
 def get_history():
+    require_private()
     return get_all_meetings()
 
 @app.get('/history/search')
 def search_history(query: str):
+    require_private()
     return search_meetings(query)
 
 @app.get('/report/{meeting_id}')
-def download_report(meeting_id: int):
+def download_report(meeting_id: int, key: str = ''):
     """
     Fetches a stored meeting by id and generates a PDF.
     Does NOT re-run the pipeline — analysis already happened via /analyze.
     """
+    if not is_private() and not hmac.compare_digest(key.encode(), report_key(meeting_id).encode()):
+        raise HTTPException(status_code=403, detail='This report belongs to another session')
     meeting = get_meeting_by_id(meeting_id)
     if not meeting:
         raise HTTPException(status_code=404, detail=f'Meeting {meeting_id} not found')

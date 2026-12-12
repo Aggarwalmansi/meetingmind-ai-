@@ -1,3 +1,5 @@
+import os
+
 import streamlit as st
 import requests
 from requests.adapters import HTTPAdapter
@@ -63,7 +65,10 @@ def parse_api_error(resp: requests.Response) -> str:
             return 'The analysis provider rate-limited this request. The frontend now sends only one analyze request per click, but you may still need to wait briefly and retry.'
     return str(payload)
 
-page = st.sidebar.radio('Navigate', ['Analyze Meeting', 'Meeting History'])
+# History and Notion are for the owner's own copy, never for a public demo.
+PRIVATE = os.getenv('MEETINGMIND_PRIVATE', '0') == '1'
+
+page = st.sidebar.radio('Navigate', ['Analyze Meeting', 'Meeting History']) if PRIVATE else 'Analyze Meeting'
 
 if page == 'Meeting History':
     st.title('Meeting History')
@@ -105,7 +110,7 @@ else:
         'Audio file URL',
         placeholder='Paste a public MP3, WAV, or M4A URL...',
     )
-    push_notion = st.checkbox('Push action items to Notion', value=True)
+    push_notion = st.checkbox('Push action items to Notion', value=False) if PRIVATE else False
 
     if st.button('Analyze Meeting', type='primary'):
         if not audio_url.strip():
@@ -195,7 +200,7 @@ else:
 
             if meeting_id:
                 try:
-                    pdf_resp = api_request('GET', f'/report/{meeting_id}', timeout=(10, 120))
+                    pdf_resp = api_request('GET', f'/report/{meeting_id}', params={'key': data.get('report_key', '')}, timeout=(10, 120))
                 except requests.RequestException as e:
                     st.error(f'Could not fetch PDF report: {e}')
                     st.stop()

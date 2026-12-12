@@ -71,6 +71,26 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(body['meeting_id'], 99)
         self.assertEqual(body['summary'], 'Summary text')
 
+class PublicDemoTests(unittest.TestCase):
+    def setUp(self):
+        self.client = TestClient(main.app)
+
+    @patch.dict('os.environ', {'MEETINGMIND_PRIVATE': '0'})
+    def test_history_and_other_reports_are_closed(self):
+        self.assertEqual(self.client.get('/history').status_code, 404)
+        self.assertEqual(self.client.get('/history/search?query=a').status_code, 404)
+        self.assertEqual(self.client.get('/report/1').status_code, 403)
+
+    @patch.dict('os.environ', {'MEETINGMIND_PRIVATE': '0'})
+    @patch('main.index_meeting')
+    @patch('main.save_meeting', return_value=7)
+    @patch('main.meeting_app.invoke', return_value={})
+    def test_visitors_cannot_push_to_notion(self, invoke_mock, save_mock, index_mock):
+        body = self.client.post('/analyze?push_notion=true', json={'audio_url': 'https://example.com/a.mp3'}).json()
+        self.assertFalse(invoke_mock.call_args.args[0]['push_notion'])
+        self.assertEqual(body['report_key'], main.report_key(7))
+
+
 class NodeTests(unittest.TestCase):
     @patch('agent.nodes.aai.Transcriber')
     def test_transcribe_audio_falls_back_to_text_when_utterances_missing(self, transcriber_cls):

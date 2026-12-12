@@ -89,6 +89,7 @@ The analytical pipeline follows an explicitly defined Directed Acyclic Graph (DA
 ## Core API Endpoints
 
 - `POST /analyze?push_notion={bool}`: Main ingestion endpoint. Accepts an `audio_url`, evaluates the entire LangGraph pipeline, indexes into Chroma DB, and writes to SQLite. Continues processing internal graph dynamically based on query configuration.
+- History and Notion push are off unless `MEETINGMIND_PRIVATE=1` is set on both services. Keep it unset on a public demo.
 - `GET /history`: Returns a serialized JSON array of all past meetings processed by the system.
 - `GET /history/search?query={str}`: Performs a full-text search against historical SQLite database entries.
 - `GET /report/{meeting_id}`: Retrieves a specific meeting and generates an on-the-fly binary PDF file response (`application/pdf`).
